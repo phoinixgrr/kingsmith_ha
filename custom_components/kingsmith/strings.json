@@ -1,0 +1,59 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "user": {
+        "description": "Choose a walking pad to set up.",
+        "data": { "address": "Device" }
+      },
+      "bluetooth_confirm": {
+        "description": "Set up {name}? Home Assistant will keep a Bluetooth connection open to it, so the phone app cannot connect at the same time."
+      }
+    },
+    "abort": {
+      "no_devices_found": "No Kingsmith WalkingPad found nearby. Close the phone app and make sure the pad is awake.",
+      "already_configured": "Device is already configured",
+      "already_in_progress": "Configuration is already in progress"
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "description": "The body weight is used for the calorie estimate. The pad does not report calories.",
+        "data": { "weight": "Body weight (kg)" }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "speed": { "name": "Speed" },
+      "belt_state": {
+        "name": "Belt state",
+        "state": {
+          "standby": "Standby",
+          "idle": "Idle",
+          "starting": "Starting",
+          "running": "Running",
+          "stopping": "Stopping"
+        }
+      },
+      "session_time": { "name": "Session time" },
+      "steps": { "name": "Steps" },
+      "distance": { "name": "Distance" },
+      "calories": { "name": "Calories" }
+    },
+    "button": {
+      "wake": { "name": "Wake up" }
+    },
+    "switch": {
+      "belt": { "name": "Belt" }
+    },
+    "number": {
+      "set_speed": { "name": "Set speed" }
+    },
+    "binary_sensor": {
+      "running": { "name": "Running" },
+      "connection": { "name": "Connection" }
+    }
+  }
+}
