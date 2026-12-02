@@ -42,17 +42,24 @@ from .protocol import (
     toggle_belt,
     wake,
 )
+from .proxy_guard import blocked_best_path, connected_source
 
 _LOGGER = logging.getLogger(__name__)
 
 _WATCHDOG_INTERVAL = timedelta(seconds=10)
 _RECONNECT_MIN_SECONDS = 2
 _RECONNECT_MAX_SECONDS = 60
+# While the path Home Assistant would pick is a blocked proxy, look again this often.
+_BLOCKED_RECHECK_SECONDS = 5
 
 # How long a command may take to show in the status, as (checks, seconds between checks).
 _WAKE_WAIT = (16, 0.5)
 _START_WAIT = (12, 0.5)
 _STOP_WAIT = (24, 0.5)
+
+
+class _BlockedProxyError(Exception):
+    """The link opened through a proxy this device must not use."""
 
 
 class WalkingPadDevice:
@@ -74,6 +81,9 @@ class WalkingPadDevice:
         self.firmware: str | None = None
         self.connected = False
         self.weight_kg: float = DEFAULT_WEIGHT
+        # Sources of the Bluetooth proxies this device must never connect through (an option).
+        self.blocked_proxies: frozenset[str] = frozenset()
+        self._held_back_by: str | None = None
         # Modelled, not reported by the pad: integrated from the speed and the pad's own session clock.
         self.distance_m = 0.0
         self.calories = 0.0
@@ -158,12 +168,38 @@ class WalkingPadDevice:
         """Connect, retrying with exponential backoff until it works."""
         delay = _RECONNECT_MIN_SECONDS
         while not self._stopping and not self.connected:
+            if self._held_back():
+                # Not an attempt, so the backoff does not grow.
+                await asyncio.sleep(_BLOCKED_RECHECK_SECONDS)
+                continue
             ble_device = bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
             if ble_device is not None and await self._async_connect(ble_device):
                 return
             _LOGGER.debug("%s not connected, retrying in %ss", self.address, delay)
             await asyncio.sleep(delay)
             delay = min(delay * 2, _RECONNECT_MAX_SECONDS)
+
+    def _held_back(self) -> bool:
+        """Whether the path Home Assistant would connect through right now is a blocked proxy."""
+        proxy = blocked_best_path(self.hass, self.address, self.blocked_proxies)
+        if proxy != self._held_back_by:
+            if proxy is not None:
+                _LOGGER.info("%s: not connecting through %s, a blocked proxy; waiting for another path", self.name, proxy)
+            else:
+                _LOGGER.info("%s: no longer held back by a blocked proxy", self.name)
+            self._held_back_by = proxy
+        return proxy is not None
+
+    def _check_proxy(self, client: BleakClient) -> None:
+        """Refuse a link that went through a blocked proxy after all (the path changed while connecting)."""
+        if not self.blocked_proxies:
+            return
+        used = connected_source(client)
+        if used is None:
+            _LOGGER.debug("%s: cannot tell which proxy the link went through", self.name)
+        elif used in self.blocked_proxies:
+            _LOGGER.warning("%s: connected through blocked proxy %s, disconnecting", self.name, used)
+            raise _BlockedProxyError(used)
 
     async def _async_connect(self, ble_device: BLEDevice) -> bool:
         """Open the link and ask for the first status. Returns True on success."""
@@ -178,7 +214,10 @@ class WalkingPadDevice:
                     self.hass, self.address, connectable=True
                 )
                 or ble_device,
+                # Its own retries would each pick a path again, unchecked: retry from the loop instead.
+                **({"max_attempts": 1} if self.blocked_proxies else {}),
             )
+            self._check_proxy(client)
             self._parser = FrameParser()
             await client.start_notify(NOTIFY_UUID, self._async_notification)
             self._client = client

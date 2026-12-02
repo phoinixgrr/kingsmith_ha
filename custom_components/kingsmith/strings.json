@@ -19,8 +19,11 @@
   "options": {
     "step": {
       "init": {
-        "description": "The body weight is used for the calorie estimate. The pad does not report calories.",
-        "data": { "weight": "Body weight (kg)" }
+        "description": "The body weight is used for the calorie estimate. The pad does not report calories.\n\nHome Assistant picks the Bluetooth proxy for each connection by itself. A proxy listed under blocked proxies is never used for the pad: while it is the one Home Assistant would pick, the integration waits for another. Use it for a proxy where failed attempts disturb other devices, such as one at the edge of range.",
+        "data": {
+          "weight": "Body weight (kg)",
+          "blocked_proxies": "Never connect through these Bluetooth proxies"
+        }
       }
     }
   },

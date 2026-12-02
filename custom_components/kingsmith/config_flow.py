@@ -13,8 +13,10 @@ from homeassistant.components.bluetooth import (
 from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult, OptionsFlow
 from homeassistant.const import CONF_ADDRESS
 from homeassistant.core import callback
+from homeassistant.helpers.selector import SelectSelector, SelectSelectorConfig, SelectSelectorMode
 
 from .const import CONF_WEIGHT, DEFAULT_WEIGHT, DOMAIN, MAX_WEIGHT, MIN_WEIGHT, SERVICE_UUID
+from .proxy_guard import CONF_BLOCKED_PROXIES, proxy_choices
 
 NAME_PREFIX = "KS-"
 
@@ -27,7 +29,7 @@ class WalkingPadConfigFlow(ConfigFlow, domain=DOMAIN):
     @staticmethod
     @callback
     def async_get_options_flow(config_entry: ConfigEntry) -> OptionsFlow:
-        """Options: the body weight used for the calorie estimate."""
+        """Options: the body weight used for the calorie estimate, and proxies never to connect through."""
         return WalkingPadOptionsFlow()
 
     def __init__(self) -> None:
@@ -83,20 +85,28 @@ class WalkingPadConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class WalkingPadOptionsFlow(OptionsFlow):
-    """Ask for the body weight."""
+    """Ask for the body weight and the Bluetooth proxies never to connect through."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        """Store the body weight."""
+        """Store the body weight and the blocked proxies."""
         if user_input is not None:
             return self.async_create_entry(data=user_input)
         current = self.config_entry.options.get(CONF_WEIGHT, DEFAULT_WEIGHT)
+        blocked = list(self.config_entry.options.get(CONF_BLOCKED_PROXIES, []))
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
                 {
                     vol.Required(CONF_WEIGHT, default=current): vol.All(
                         vol.Coerce(float), vol.Range(min=MIN_WEIGHT, max=MAX_WEIGHT)
-                    )
+                    ),
+                    vol.Optional(CONF_BLOCKED_PROXIES, default=blocked): SelectSelector(
+                        SelectSelectorConfig(
+                            options=proxy_choices(self.hass, blocked),
+                            multiple=True,
+                            mode=SelectSelectorMode.DROPDOWN,
+                        )
+                    ),
                 }
             ),
         )
